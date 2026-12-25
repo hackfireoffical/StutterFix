@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "net.wisecase2.stutterfix.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "client.MinecraftMixin",
+    "gui.OptionsScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
