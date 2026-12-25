@@ -8,15 +8,14 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(MinecraftServer.class)
-public class MinecraftServerMixin {
-    @Inject(method = "runServer()V", at = @At(value = "INVOKE", target = "net/minecraft/util/Util.getMeasuringTimeNano ()J"))
-    private void loadThread(CallbackInfo ci) {
+public abstract class MinecraftServerMixin {
+    @Inject(method = "runServer", at = @At("HEAD"))
+    private void stutterfix$captureServerThread(CallbackInfo ci) {
         StutterFix.loadServerThread(Thread.currentThread());
-        StutterFix.configPriorityServerThread();
     }
 
-    @Inject(method = "runServer()V", at = @At(value = "INVOKE", target = "net/minecraft/server/MinecraftServer.shutdown ()V"))
-    private void shutdownThread(CallbackInfo ci) {
+    @Inject(method = "stopServer", at = @At("HEAD"))
+    private void stutterfix$releaseServerThread(CallbackInfo ci) {
         StutterFix.isInitializedServerThread = false;
         StutterFix.serverThread = null;
     }
