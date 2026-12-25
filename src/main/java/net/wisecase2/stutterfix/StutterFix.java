@@ -42,15 +42,15 @@ public class StutterFix implements ModInitializer {
     }
 
     public static synchronized void loadMainWorkerExecutor() {
-        int threadCount = isConfigInitialized
+        int requestedThreads = isConfigInitialized
                 ? threadconfig.mainWorkerExecutorCount
                 : getDefaultStutterFixMainWorkerExecutorCount();
-        int threadCut = isConfigInitialized
+        int requestedCutoff = isConfigInitialized
                 ? threadconfig.mainWorkerExecutorPriorityCut
-                : threadCount / 2;
+                : requestedThreads / 2;
 
-        threadCount = Math.max(1, Math.min(255, threadCount));
-        threadCut = Math.max(0, Math.min(255, threadCut));
+        final int threadCount = Math.max(1, Math.min(255, requestedThreads));
+        final int threadCut = Math.max(0, Math.min(255, requestedCutoff));
 
         TracingExecutor previous = mainWorkerExecutor;
         if (previous != null) {
