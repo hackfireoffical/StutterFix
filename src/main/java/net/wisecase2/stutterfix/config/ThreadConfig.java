@@ -4,12 +4,11 @@ import com.google.gson.FieldNamingPolicy;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.util.math.MathHelper;
 import net.wisecase2.stutterfix.StutterFix;
 
-import java.io.FileReader;
 import java.io.IOException;
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -19,7 +18,6 @@ public class ThreadConfig {
     public int mainWorkerExecutorPriorityCut;
     public int renderThreadPriority;
     public int serverThreadPriority;
-    public boolean renderRemoveYield;
     public boolean hideGui;
     private Path configPath;
 
@@ -30,36 +28,39 @@ public class ThreadConfig {
             .create();
 
     public ThreadConfig() {
-        int availableProcessors = Runtime.getRuntime().availableProcessors();
-        this.mainWorkerExecutorCount = StutterFix.getDefaultStutterFixMainWorkerExecutorCount();
-        this.mainWorkerExecutorPriorityCut = mainWorkerExecutorCount / 2;
-        this.renderThreadPriority = (availableProcessors > 4)? 10: 5;
-        this.serverThreadPriority = (availableProcessors > 4)? 8: 5;
-        this.renderRemoveYield = false;
-        this.hideGui = false;
+        int processors = Runtime.getRuntime().availableProcessors();
+        mainWorkerExecutorCount = StutterFix.getDefaultStutterFixMainWorkerExecutorCount();
+        mainWorkerExecutorPriorityCut = mainWorkerExecutorCount / 2;
+        renderThreadPriority = processors > 4 ? 10 : 5;
+        serverThreadPriority = processors > 4 ? 8 : 5;
+        hideGui = false;
     }
 
-    public void validateConfig(){
-        int availableProcessors = Runtime.getRuntime().availableProcessors();
-        this.mainWorkerExecutorCount = MathHelper.clamp(this.mainWorkerExecutorCount, 1, availableProcessors);
-        this.mainWorkerExecutorPriorityCut = MathHelper.clamp(this.mainWorkerExecutorPriorityCut, 0, availableProcessors);
-        this.renderThreadPriority = MathHelper.clamp(this.renderThreadPriority, 1, 10);
-        this.serverThreadPriority = MathHelper.clamp(this.serverThreadPriority, 1, 10);
+    public void validateConfig() {
+        int processors = Math.max(1, Runtime.getRuntime().availableProcessors());
+        mainWorkerExecutorCount = clamp(mainWorkerExecutorCount, 1, Math.min(processors, 255));
+        mainWorkerExecutorPriorityCut = clamp(mainWorkerExecutorPriorityCut, 0, Math.min(processors, 255));
+        renderThreadPriority = clamp(renderThreadPriority, 1, 10);
+        serverThreadPriority = clamp(serverThreadPriority, 1, 10);
     }
 
-    public static ThreadConfig readConfig(String name){
-        Path path = FabricLoader.getInstance()
-                .getConfigDir()
-                .resolve(name);
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
 
-        ThreadConfig config;
+    public static ThreadConfig readConfig(String name) {
+        Path path = FabricLoader.getInstance().getConfigDir().resolve(name);
+        ThreadConfig config = null;
+
         if (Files.exists(path)) {
-            try (FileReader reader = new FileReader(path.toFile())) {
+            try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
                 config = GSON.fromJson(reader, ThreadConfig.class);
-            } catch (IOException e) {
-                throw new RuntimeException("Could not parse config", e);
+            } catch (IOException | RuntimeException exception) {
+                StutterFix.LOGGER.warn("Could not read StutterFix config; using defaults", exception);
             }
-        } else {
+        }
+
+        if (config == null) {
             config = new ThreadConfig();
         }
         config.configPath = path;
@@ -69,17 +70,17 @@ public class ThreadConfig {
 
     public void saveConfig() {
         try {
-            Path dir = this.configPath.getParent();
-            if (!Files.exists(dir)) {
-                Files.createDirectories(dir);
-            } else if (!Files.isDirectory(dir)) {
-                throw new IOException("Not a directory: " + dir);
+            Path directory = configPath.getParent();
+            Files.createDirectories(directory);
+            Path temporaryPath = configPath.resolveSibling(configPath.getFileName() + ".tmp");
+            Files.writeString(temporaryPath, GSON.toJson(this), StandardCharsets.UTF_8);
+            try {
+                Files.move(temporaryPath, configPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException atomicMoveUnsupported) {
+                Files.move(temporaryPath, configPath, StandardCopyOption.REPLACE_EXISTING);
             }
-            Path tempPath = this.configPath.resolveSibling(this.configPath.getFileName() + ".tmp");
-            Files.writeString(tempPath, GSON.toJson(this));
-            Files.move(tempPath, this.configPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        }catch (IOException e) {
-            throw new RuntimeException("Couldn't save config file", e);
+        } catch (IOException exception) {
+            throw new RuntimeException("Couldn't save StutterFix config file", exception);
         }
     }
 }
